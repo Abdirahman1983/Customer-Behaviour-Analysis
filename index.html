@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Customer Segmentation — Case Study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;1,8..60,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#12141a;
+    --ink-raised:#1b1e26;
+    --paper:#f2efe7;
+    --paper-dim:#e7e3d8;
+    --line: rgba(242,239,231,0.14);
+    --line-on-paper: rgba(18,20,26,0.12);
+    --muted-on-ink: #8c8fa0;
+    --muted-on-paper: #6b6a63;
+
+    --champions:#ff6b5b;
+    --loyal:#2ec4b6;
+    --newcomer:#f2b84b;
+    --atrisk:#8b7fd1;
+    --dormant:#5a6070;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{scroll-behavior:smooth;}
+  body{
+    background:var(--ink);
+    color:var(--paper);
+    font-family:'Source Serif 4', serif;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  .display{font-family:'Space Grotesk', sans-serif; letter-spacing:-0.01em;}
+  .mono{font-family:'IBM Plex Mono', monospace;}
+
+  a{color:inherit;}
+
+  /* ---------- layout shell ---------- */
+  .shell{
+    display:grid;
+    grid-template-columns: 84px 1fr;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+  .rail{
+    position:sticky;
+    top:0;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    justify-content:space-between;
+    padding: 32px 0 32px 28px;
+    border-right:1px solid var(--line);
+  }
+  .rail-top{
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    font-size:12px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:var(--muted-on-ink);
+  }
+  .rail-index{display:flex; flex-direction:column; gap:22px;}
+  .rail-index a{
+    font-size:11px;
+    color:var(--muted-on-ink);
+    text-decoration:none;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    transition:color .2s ease;
+  }
+  .rail-index a:hover, .rail-index a:focus-visible{color:var(--paper);}
+  .rail-index .num{font-family:'IBM Plex Mono', monospace;}
+
+  main{padding: 0 0 0 0;}
+  section{padding: 96px 56px;}
+  @media (max-width: 860px){
+    .shell{grid-template-columns:1fr;}
+    .rail{display:none;}
+    section{padding: 64px 24px;}
+  }
+
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.16em;
+    text-transform:uppercase;
+    color:var(--muted-on-ink);
+    display:flex;
+    align-items:center;
+    gap:12px;
+    margin-bottom:20px;
+  }
+  .eyebrow::before{
+    content:'';
+    width:28px;
+    height:1px;
+    background: var(--muted-on-ink);
+  }
+  section.on-paper .eyebrow{color:var(--muted-on-paper);}
+  section.on-paper .eyebrow::before{background:var(--muted-on-paper);}
+
+  /* ---------- hero ---------- */
+  .hero{
+    display:grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap:48px;
+    align-items:center;
+    min-height: calc(100vh - 0px);
+    padding-top: 72px;
+  }
+  @media (max-width:960px){
+    .hero{grid-template-columns:1fr; min-height:auto;}
+  }
+  .hero h1{
+    font-size: clamp(2.4rem, 4.4vw, 3.6rem);
+    font-weight:600;
+    line-height:1.08;
+    max-width: 15ch;
+  }
+  .hero .kicker{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    color:var(--muted-on-ink);
+    text-transform:uppercase;
+    letter-spacing:0.14em;
+    margin-bottom:18px;
+  }
+  .hero p.lede{
+    font-size:1.15rem;
+    color:#cfcdd9;
+    max-width:44ch;
+    margin-top:22px;
+  }
+  .hero .tags{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-top:34px;
+  }
+  .hero .tags span{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11.5px;
+    border:1px solid var(--line);
+    padding:6px 12px;
+    border-radius:100px;
+    color:var(--muted-on-ink);
+  }
+
+  /* ---------- cluster viz ---------- */
+  .viz-wrap{position:relative; aspect-ratio: 1/1; max-width:480px; justify-self:center;}
+  .viz-wrap svg{width:100%; height:100%; overflow:visible;}
+  .cluster-label{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px;
+    fill: var(--muted-on-ink);
+    opacity:0;
+    transition: opacity .6s ease;
+  }
+  .viz-wrap.revealed .cluster-label{opacity:1;}
+  .legend{
+    display:flex;
+    flex-wrap:wrap;
+    gap:14px 20px;
+    margin-top: 22px;
+    justify-content:center;
+  }
+  .legend .item{
+    display:flex;
+    align-items:center;
+    gap:7px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color:var(--muted-on-ink);
+  }
+  .legend .dot{width:8px; height:8px; border-radius:50%; display:inline-block;}
+
+  /* ---------- challenge ---------- */
+  .challenge{
+    display:grid;
+    grid-template-columns: 0.9fr 1.1fr;
+    gap:48px;
+  }
+  @media (max-width:860px){.challenge{grid-template-columns:1fr;}}
+  .challenge h2{
+    font-size: clamp(1.6rem, 2.6vw, 2.2rem);
+    font-weight:600;
+    max-width:14ch;
+  }
+  .challenge .body p{font-size:1.05rem; color:#d9d7e2; max-width:56ch;}
+  .challenge .body p + p{margin-top:16px;}
+  .before-after{
+    display:flex;
+    gap:0;
+    border:1px solid var(--line);
+    border-radius:14px;
+    overflow:hidden;
+    margin-top:28px;
+  }
+  .before-after > div{flex:1; padding:20px;}
+  .before-after .before{border-right:1px solid var(--line);}
+  .before-after .tag{font-family:'IBM Plex Mono', monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted-on-ink);}
+  .before-after .row{display:flex; gap:6px; margin-top:14px; flex-wrap:wrap;}
+  .before-after .chip{width:16px; height:16px; border-radius:4px; background:var(--muted-on-ink); opacity:.5;}
+  .before-after .after .chip{opacity:1;}
+
+  /* ---------- approach (paper section) ---------- */
+  section.on-paper{background:var(--paper); color:#20222a;}
+  .approach-list{margin-top:44px; display:flex; flex-direction:column;}
+  .approach-item{
+    display:grid;
+    grid-template-columns: 90px 1fr;
+    gap:28px;
+    padding: 30px 0;
+    border-top:1px solid var(--line-on-paper);
+  }
+  .approach-item:last-child{border-bottom:1px solid var(--line-on-paper);}
+  .approach-item .step{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    color:var(--muted-on-paper);
+    padding-top:2px;
+  }
+  .approach-item h3{font-family:'Space Grotesk', sans-serif; font-size:1.15rem; font-weight:600; margin-bottom:8px;}
+  .approach-item p{color:#4c4a44; max-width:58ch;}
+
+  /* ---------- tools ---------- */
+  .tools-row{
+    display:flex;
+    flex-wrap:wrap;
+    gap:12px;
+    margin-top:20px;
+  }
+  .tools-row .pill{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    padding:9px 16px;
+    border-radius:100px;
+    background:var(--ink-raised);
+    color:var(--paper);
+  }
+  section.on-paper .tools-row .pill{background:#20222a; color:var(--paper);}
+
+  /* ---------- results ---------- */
+  .results-grid{
+    display:grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap:1px;
+    background:var(--line);
+    border:1px solid var(--line);
+    border-radius:14px;
+    overflow:hidden;
+    margin-top:44px;
+  }
+  @media (max-width:760px){.results-grid{grid-template-columns:1fr;}}
+  .stat-card{
+    background:var(--ink);
+    padding:38px 30px;
+  }
+  .stat-card .num{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    font-size: clamp(2rem, 3.4vw, 2.8rem);
+  }
+  .stat-card.headline .num{color:var(--champions);}
+  .stat-card .label{
+    margin-top:10px;
+    color:var(--muted-on-ink);
+    font-size:0.95rem;
+    max-width: 28ch;
+  }
+
+  /* ---------- footer / CTA ---------- */
+  footer{
+    padding: 90px 56px 60px;
+    border-top:1px solid var(--line);
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    flex-wrap:wrap;
+    gap:30px;
+  }
+  @media (max-width:860px){footer{padding:70px 24px 40px;}}
+  footer h2{font-size:clamp(1.6rem,3vw,2.3rem); font-weight:600; max-width:16ch;}
+  .cta-btn{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    letter-spacing:0.04em;
+    background:var(--champions);
+    color:#1a0d0a;
+    padding:15px 26px;
+    border-radius:8px;
+    text-decoration:none;
+    display:inline-flex;
+    align-items:center;
+    gap:10px;
+    transition:transform .18s ease;
+  }
+  .cta-btn:hover, .cta-btn:focus-visible{transform:translateY(-2px);}
+  .foot-meta{font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--muted-on-ink);}
+
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important; animation:none !important;}
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="rail">
+    <div class="rail-top">Case&nbsp;Study&nbsp;—&nbsp;Segmentation</div>
+    <nav class="rail-index" aria-label="Section navigation">
+      <a href="#challenge"><span class="num">01</span><span class="lbl">Challenge</span></a>
+      <a href="#approach"><span class="num">02</span><span class="lbl">Approach</span></a>
+      <a href="#results"><span class="num">03</span><span class="lbl">Results</span></a>
+      <a href="#contact"><span class="num">04</span><span class="lbl">Contact</span></a>
+    </nav>
+  </div>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero">
+      <div>
+        <div class="kicker">Data Analytics · Customer Segmentation</div>
+        <h1 class="display">One campaign doesn't fit five different customers.</h1>
+        <p class="lede">A segmentation model that split one flat customer list into behaviour-based groups — by purchase habits, lifecycle stage, and churn risk — so marketing could finally send the right message to the right person.</p>
+        <div class="tags">
+          <span>Python</span>
+          <span>pandas</span>
+          <span>scikit-learn</span>
+          <span>Tableau</span>
+        </div>
+      </div>
+
+      <div>
+        <div class="viz-wrap" id="vizWrap">
+          <svg id="clusterSvg" viewBox="0 0 480 480" aria-label="Animated diagram of customer data points forming five distinct behavioural clusters"></svg>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+    </section>
+
+    <!-- CHALLENGE -->
+    <section id="challenge">
+      <div class="eyebrow">The Challenge</div>
+      <div class="challenge">
+        <h2 class="display">Every customer got the same email, whether they were about to buy again or about to churn.</h2>
+        <div class="body">
+          <p>Marketing had one list and one message. There was no reliable way to tell a high-value repeat buyer from someone who'd already mentally checked out — so the same campaigns went to everyone, at the same cadence, with the same offer.</p>
+          <p>The result was predictable: strong customers felt spammed, at-risk customers got nothing tailored to win them back, and the marketing team had no data to justify doing it any other way.</p>
+
+          <div class="before-after">
+            <div class="before">
+              <div class="tag">Before</div>
+              <div class="row">
+                <span class="chip"></span><span class="chip"></span><span class="chip"></span>
+                <span class="chip"></span><span class="chip"></span><span class="chip"></span>
+                <span class="chip"></span><span class="chip"></span>
+              </div>
+              <p style="margin-top:12px; color:var(--muted-on-ink); font-size:0.9rem;">One list. One message.</p>
+            </div>
+            <div class="after">
+              <div class="tag">After</div>
+              <div class="row">
+                <span class="chip" style="background:var(--champions)"></span>
+                <span class="chip" style="background:var(--loyal)"></span>
+                <span class="chip" style="background:var(--newcomer)"></span>
+                <span class="chip" style="background:var(--atrisk)"></span>
+                <span class="chip" style="background:var(--dormant)"></span>
+                <span class="chip" style="background:var(--champions)"></span>
+                <span class="chip" style="background:var(--loyal)"></span>
+                <span class="chip" style="background:var(--atrisk)"></span>
+              </div>
+              <p style="margin-top:12px; color:var(--muted-on-ink); font-size:0.9rem;">Five segments. Five strategies.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- APPROACH -->
+    <section id="approach" class="on-paper">
+      <div class="eyebrow">The Approach</div>
+      <h2 class="display" style="font-size:clamp(1.6rem,2.6vw,2.2rem); font-weight:600; max-width:26ch;">A repeatable pipeline, from raw transactions to a dashboard marketing actually opens.</h2>
+
+      <div class="approach-list">
+        <div class="approach-item">
+          <div class="step">01 / Clean</div>
+          <div>
+            <h3>Merge transactional and CRM data</h3>
+            <p>Reconciled purchase histories with CRM records in Python and pandas, resolving duplicate customer IDs and gaps between systems into one clean, analysis-ready table.</p>
+          </div>
+        </div>
+        <div class="approach-item">
+          <div class="step">02 / Cluster</div>
+          <div>
+            <h3>Segment by frequency and value</h3>
+            <p>Applied clustering with scikit-learn on purchase frequency and monetary value to group customers into behaviourally distinct segments, rather than arbitrary demographic buckets.</p>
+          </div>
+        </div>
+        <div class="approach-item">
+          <div class="step">03 / Score</div>
+          <div>
+            <h3>Layer in lifecycle and churn risk</h3>
+            <p>Added a lifecycle stage and a churn-risk score to every segment, so each group carried not just "who they are" but "what they need next."</p>
+          </div>
+        </div>
+        <div class="approach-item">
+          <div class="step">04 / Deliver</div>
+          <div>
+            <h3>Build a dashboard marketing can use alone</h3>
+            <p>Turned the model output into interactive Tableau dashboards, built for the marketing team to explore segments themselves — no analyst required to answer "who should we target this month?"</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="eyebrow" style="margin-top:56px;">Tools</div>
+      <div class="tools-row">
+        <span class="pill">Python</span>
+        <span class="pill">pandas</span>
+        <span class="pill">scikit-learn</span>
+        <span class="pill">Tableau</span>
+      </div>
+    </section>
+
+    <!-- RESULTS -->
+    <section id="results">
+      <div class="eyebrow">The Results</div>
+      <h2 class="display" style="font-size:clamp(1.6rem,2.6vw,2.2rem); font-weight:600; max-width:24ch;">Segments the marketing team still checks every month.</h2>
+
+      <div class="results-grid">
+        <div class="stat-card headline">
+          <div class="num">+22%</div>
+          <div class="label">Improvement in customer retention after switching to segment-based campaigns.</div>
+        </div>
+        <div class="stat-card">
+          <div class="num">5</div>
+          <div class="label">Behavioural segments replacing one-size-fits-all messaging.</div>
+        </div>
+        <div class="stat-card">
+          <div class="num">Monthly</div>
+          <div class="label">Cadence at which marketing now reviews and adjusts segment strategy.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTACT -->
+    <footer id="contact">
+      <div>
+        <div class="eyebrow">Get in touch</div>
+        <h2 class="display">Have customer data with no story yet? Let's find the segments in it.</h2>
+        <div class="foot-meta" style="margin-top:18px;">Available for freelance and contract analytics work.</div>
+      </div>
+      <a class="cta-btn" href="mailto:youremail@example.com">
+        Start a project →
+      </a>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function(){
+  const svg = document.getElementById('clusterSvg');
+  const vizWrap = document.getElementById('vizWrap');
+  const legendEl = document.getElementById('legend');
+  const ns = 'http://www.w3.org/2000/svg';
+  const W = 480, H = 480;
+
+  const clusters = [
+    { name:'Champions', color:getVar('--champions'), cx:150, cy:150, n:9 },
+    { name:'Loyal',      color:getVar('--loyal'),     cx:340, cy:130, n:10 },
+    { name:'Newcomers',  color:getVar('--newcomer'),  cx:120, cy:340, n:8 },
+    { name:'At risk',    color:getVar('--atrisk'),    cx:330, cy:330, n:9 },
+    { name:'Dormant',    color:getVar('--dormant'),   cx:240, cy:240, n:6 }
+  ];
+
+  function getVar(name){
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  // build point list: each point has a random scattered start position and a clustered end position
+  const points = [];
+  clusters.forEach(cl => {
+    for(let i=0;i<cl.n;i++){
+      const angle = Math.random()*Math.PI*2;
+      const r = Math.random()*34 + 6;
+      points.push({
+        color: cl.color,
+        startX: Math.random()*(W-40)+20,
+        startY: Math.random()*(H-40)+20,
+        endX: cl.cx + Math.cos(angle)*r,
+        endY: cl.cy + Math.sin(angle)*r,
+        r: Math.random()*3 + 3
+      });
+    }
+  });
+
+  // create circles at scattered start positions
+  const circles = points.map(p => {
+    const c = document.createElementNS(ns,'circle');
+    c.setAttribute('cx', p.startX);
+    c.setAttribute('cy', p.startY);
+    c.setAttribute('r', p.r);
+    c.setAttribute('fill', p.color);
+    c.setAttribute('fill-opacity', '0.9');
+    svg.appendChild(c);
+    return c;
+  });
+
+  // cluster labels, hidden until revealed
+  clusters.forEach(cl => {
+    const t = document.createElementNS(ns,'text');
+    t.setAttribute('x', cl.cx);
+    t.setAttribute('y', cl.cy - 50);
+    t.setAttribute('text-anchor','middle');
+    t.setAttribute('class','cluster-label');
+    t.textContent = cl.name;
+    svg.appendChild(t);
+  });
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function animateToClusters(){
+    circles.forEach((c, i) => {
+      const p = points[i];
+      if(reduceMotion){
+        c.setAttribute('cx', p.endX);
+        c.setAttribute('cy', p.endY);
+        return;
+      }
+      const duration = 900 + Math.random()*500;
+      const delay = Math.random()*350;
+      c.style.transition = `cx ${duration}ms cubic-bezier(.2,.7,.3,1) ${delay}ms, cy ${duration}ms cubic-bezier(.2,.7,.3,1) ${delay}ms`;
+      requestAnimationFrame(()=>{
+        c.setAttribute('cx', p.endX);
+        c.setAttribute('cy', p.endY);
+      });
+    });
+    setTimeout(()=> vizWrap.classList.add('revealed'), 1000);
+  }
+
+  // legend
+  clusters.forEach(cl=>{
+    const item = document.createElement('div');
+    item.className = 'item';
+    item.innerHTML = `<span class="dot" style="background:${cl.color}"></span><span>${cl.name}</span>`;
+    legendEl.appendChild(item);
+  });
+
+  // trigger shortly after load
+  window.addEventListener('load', ()=> setTimeout(animateToClusters, 400));
+  // fallback in case load already fired
+  setTimeout(animateToClusters, 1200);
+})();
+</script>
+
+</body>
+</html>
